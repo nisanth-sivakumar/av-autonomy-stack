@@ -39,26 +39,42 @@ goal stop now ends within 0.1 m offline (4.0.5; not yet re-measured in CARLA).
 
 **MPC vs Pure Pursuit:**
 
-| | Pure Pursuit | C++ LTV MPC |
+In CARLA (9 runs, 2026-12-26, all from one commit):
+
+| | Pure Pursuit, legacy (baseline) | C++ LTV MPC | Pure Pursuit, rear axle, not retuned |
+|---|---|---|---|
+| Mean tracking error | 0.070–0.073 m | **0.041–0.043 m** (40% lower) | 0.092–0.094 m |
+| Max tracking error | 0.36–0.37 m | 0.25–0.36 m | 0.58–0.59 m |
+| Steering-command rate RMS | 0.106–0.111 /s | **0.035–0.087 /s** | 0.088–0.095 /s |
+| Lane invasions | 0 | 0 | 1 per run |
+
+Offline:
+
+| | Pure Pursuit (legacy) | C++ LTV MPC |
 |---|---|---|
-| CARLA, mean tracking error | 0.068–0.073 m | **0.041–0.045 m** |
-| CARLA, max tracking error (in the junction turns) | 0.36–0.40 m | **0.26–0.30 m** |
-| CARLA, steering-command rate RMS (road_graph, lattice) | 0.11 /s | **0.04 /s** |
 | Offline scenarios passed, CARLA geometry (5 seeds) | 25–28/30 | **30/30** in all 5 |
 | Offline scenarios passed, legacy geometry (5 seeds + 1 repeat) | **30/30** in all 5 | 27–29/30, 2 collisions |
 | Offline max / mean CTE vs plan | 0.60 / 0.127 m | **0.30 / 0.030 m** |
 | Randomized sweep (300 runs) | 294/300, 0 collisions | 294/300, 0 collisions |
 | Compute p99 (50 ms control period) | 0.09 ms | 0.38 ms |
 
-CARLA rows: six empty-road runs, one per planner (road_graph, lattice, MPPI) and controller,
-on the same Town10HD_Opt route from the default spawn point (455–502 m with junction turns,
-R ≈ 14 m) at a 3 m/s target. Pure Pursuit bags are from 2026-11-07, MPC bags from 2026-11-09;
-between the two, only obstacle and lead-car handling, a hold while perception is stale and
-the lane-change layer changed (steering and planner tuning did not), and these runs had no
-other cars and no lane changes. Tracking error is measured against the plan while moving,
-from 3 s after the start to the controller's last command (`analyze_run.py`: `Mean |CTE|
-tracking`, `Max |CTE| tracking`). The steering rate is in steering-command units (1.0 = 70° at
-the wheel) per simulated second. Offline rows: the same plans, in the sim with CARLA's vehicle
+CARLA rows: nine empty-road runs, one per planner (road_graph, lattice, MPPI) and controller,
+from the same commit on the same Town10HD_Opt route: from the default spawn point to a goal at
+(102.4, −65.2), 470–473 m with junction turns (R ≈ 14 m), at a 3 m/s target. All nine reached the
+goal with 0 collisions. The baseline is the legacy Pure Pursuit (2.875 m, steering about the
+reported centre), as tuned and validated in CARLA. The MPC's mean tracking error is 40% lower,
+averaged over the three planners (38.8% with road_graph, 39.3% with lattice, 43.2% with MPPI). Its
+max error is lower with road_graph and lattice (0.25 vs 0.36–0.37 m), but level with the
+baseline with MPPI (0.360 vs 0.359 m), so there is no overall max-error improvement. Its steering
+rate is lower with every planner; the highest, 0.087 /s, is with MPPI. The third column is Pure
+Pursuit about the rear axle (`pp_model:=rear_axle`, 3.005 m, the MPC's vehicle model) with the
+legacy lookahead tuning, not retuned on this route. It tracks worse than the legacy one: its max
+error and its one lane invasion per run are in the last right turn before the goal. Why it does
+worse in CARLA hasn't been diagnosed.
+Tracking error is measured against the plan while moving, from 3 s after the start to the
+controller's last command (`analyze_run.py`: `Mean |CTE| tracking`, `Max |CTE| tracking`). The
+steering rate is in steering-command units (1.0 = 70° at the wheel) per simulated second.
+Offline rows: the same plans, in the sim with CARLA's vehicle
 geometry, which is also the MPC's own vehicle model. Pass counts are over five runs with
 `--noise-seed 1` to `5`. The seed fixes the perception noise and MPPI's sampling, but runs
 still don't repeat exactly: the sim and the nodes aren't in lockstep, so ROS timing varies.
