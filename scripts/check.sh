@@ -90,9 +90,11 @@ fi
 step "Offline closed-loop scenarios (results: $CHECK_OUT)"
 mkdir -p "$CHECK_OUT"
 cd "$REPO_ROOT"
-# Both controllers, each in the sim geometry it currently passes: Pure
-# Pursuit in the legacy model (its own), the MPC in CARLA's Model 3 geometry
-# (rear-axle bicycle, 3.005 m).  --rate 4 gives the same results as 1x.
+# Regression test, not a head-to-head comparison: each controller runs on
+# the sim geometry its own model assumes.  Pure Pursuit on legacy (2.875 m
+# bicycle about the reported point), the MPC on carla (CARLA's Model 3: a
+# 3.005 m rear-axle bicycle, odometry 1.5 m ahead).  Each loses scenarios
+# on the other's geometry.  CHECK_RATE: simulated seconds per wall second.
 for ctl in "pure_pursuit legacy" "mpc carla"; do
     set -- $ctl
     out="$CHECK_OUT/$1"

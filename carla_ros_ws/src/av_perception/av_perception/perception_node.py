@@ -108,6 +108,11 @@ class PerceptionNode(Node):
         self.declare_parameter("position_noise_std_m",  0.4)    # Gaussian noise on position
         self.declare_parameter("velocity_noise_std_mps", 0.2)   # Gaussian noise on velocity
         self.declare_parameter("detection_rate_hz",     10.0)
+        # Seed for the detection noise; -1 = unseeded (CARLA runs).  The
+        # offline sim can set one; runs still vary with ROS timing.
+        self.declare_parameter("noise_seed",            -1)
+        seed = self.get_parameter("noise_seed").value
+        self._rng = np.random.default_rng(None if seed < 0 else seed)
 
         # Lane detection — camera geometry must match config/objects.json
         self.declare_parameter("camera_height_m",       2.0)    # mount height above ground
@@ -270,12 +275,12 @@ class PerceptionNode(Node):
                     continue
 
                 # Gaussian noise simulates sensor imprecision
-                ox = ros_x + np.random.normal(0.0, noise_std)
-                oy = ros_y + np.random.normal(0.0, noise_std)
+                ox = ros_x + self._rng.normal(0.0, noise_std)
+                oy = ros_y + self._rng.normal(0.0, noise_std)
                 yaw = -math.radians(tf.rotation.yaw)
                 v = actor.get_velocity()
-                vx = v.x + np.random.normal(0.0, vel_noise)
-                vy = -v.y + np.random.normal(0.0, vel_noise)
+                vx = v.x + self._rng.normal(0.0, vel_noise)
+                vy = -v.y + self._rng.normal(0.0, vel_noise)
                 ext = actor.bounding_box.extent
 
                 o = Object()

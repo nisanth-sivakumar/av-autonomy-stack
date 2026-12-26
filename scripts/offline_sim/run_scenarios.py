@@ -12,6 +12,7 @@ Usage (from the repo root, after building carla_ros_ws):
     source carla_ros_ws/install/setup.bash
     python3 scripts/offline_sim/run_scenarios.py                  # everything
     python3 scripts/offline_sim/run_scenarios.py --planners mppi --scenarios partial
+    python3 scripts/offline_sim/run_scenarios.py --rate 4 --noise-seed 1  # seeded noise (not fully repeatable)
 
 Randomized sweep (sweep.py): N variants drawn from seed S, every planner on
 each; prints pass rates per family and planner, and saves the failing
@@ -175,7 +176,7 @@ def _goal_args(goal_s, scenario):
 
 
 def run_one(planner, scenario, workdir, verbose, spec=None, rate=1.0, domain=None,
-            controller="pure_pursuit"):
+            controller="pure_pursuit", noise_seed=None):
     spec = spec or SCENARIOS[scenario]
     duration, check, goal_s = spec["duration"], spec["check"], spec.get("goal_s")
     start = spec.get("start", {})
@@ -197,10 +198,14 @@ def run_one(planner, scenario, workdir, verbose, spec=None, rate=1.0, domain=Non
         env.get("OFFLINE_SIM_DOMAIN_ID", "77")
     env["PYTHONUNBUFFERED"] = "1"
 
+    # Seeded noise and MPPI sampling; runs still vary with ROS timing (not in lockstep)
+    seeded = noise_seed is not None
     cmds = [
-        ["ros2", "launch", "av_perception", "perception.launch.py"],
+        ["ros2", "launch", "av_perception", "perception.launch.py"]
+        + ([f"noise_seed:={noise_seed}"] if seeded else []),
         ["ros2", "launch", "av_planning", "planner.launch.py", f"planner_type:={planner}"]
-        + (_goal_args(goal_s, spec["scenario"]) if goal_s is not None else []),
+        + (_goal_args(goal_s, spec["scenario"]) if goal_s is not None else [])
+        + ([f"mppi_seed:={noise_seed}"] if seeded else []),
         ["ros2", "launch", "av_control", "controller.launch.py", f"controller:={controller}"],
     ]
     procs = [subprocess.Popen(c, env=env, stdout=log, stderr=subprocess.STDOUT,
@@ -228,6 +233,7 @@ def run_one(planner, scenario, workdir, verbose, spec=None, rate=1.0, domain=Non
     if sim.returncode != 0 or not out.exists():
         return None, [f"sim_node failed (see {workdir / f'{planner}_{scenario}.log'})"]
     result = json.loads(out.read_text())
+    result["noise_seed"] = noise_seed
     if result["trajectory_msgs"] == 0:
         return result, ["no trajectory received — stack did not come up"]
     return result, check(result, planner)
@@ -242,12 +248,14 @@ def main():
                     help="controller.launch.py controller (mpc = av_control_cpp)")
     ap.add_argument("--vehicle", default="legacy", choices=["legacy", "carla"],
                     help="sim vehicle geometry (sim_node.py): legacy = Pure Pursuit's own model, "
-                         "carla = Model 3 rear-axle bicycle, 3.005 m")
+                         "carla = Model 3 rear-axle bicycle, 3.005 m (the MPC's own model)")
     ap.add_argument("--rate", type=float, default=1.0,
                     help="simulated seconds per wall second (the stack follows /clock)")
     ap.add_argument("--sweep", type=int, default=0, metavar="N",
                     help="run N randomized variants (sweep.py) instead of the named scenarios")
     ap.add_argument("--seed", type=int, default=0, help="sweep seed")
+    ap.add_argument("--noise-seed", type=int, default=None, metavar="N",
+                    help="seed the perception noise and MPPI's sampling (default: unseeded)")
     ap.add_argument("--replay", type=Path, default=None,
                     help="re-run the variants in a sweep's failures.json")
     ap.add_argument("--jobs", type=int, default=1,
@@ -270,7 +278,7 @@ def main():
             t0 = time.time()
             print(f"▶ {planner:<10} {scenario:<8} …", end="", flush=True)
             result, failed = run_one(planner, scenario, workdir, args.verbose, rate=args.rate,
-                                     controller=args.controller)
+                                     controller=args.controller, noise_seed=args.noise_seed)
             status = "PASS" if not failed else "FAIL: " + "; ".join(failed)
             failures += bool(failed)
             print(f" {status}  ({time.time() - t0:.0f} s)")
@@ -317,7 +325,7 @@ def run_sweep(args, workdir) -> int:
             t0 = time.time()
             result, failed = run_one(planner, sweep.name(params), workdir, args.verbose,
                                      spec=sweep.build(params), rate=args.rate, domain=domain,
-                                     controller=args.controller)
+                                     controller=args.controller, noise_seed=args.noise_seed)
             return planner, params, result, failed, time.time() - t0
         finally:
             free_domains.append(domain)

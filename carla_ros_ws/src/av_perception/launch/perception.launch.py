@@ -3,11 +3,14 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true',
                               description='Follow /clock (CARLA bridge / offline sim)'),
+        DeclareLaunchArgument('noise_seed', default_value='-1',
+                              description='Detection noise seed; -1 = unseeded (offline sim sets one)'),
         Node(
             package='av_perception',
             executable='perception_node',
@@ -25,6 +28,7 @@ def generate_launch_description():
                 'min_detection_dist_m':   2.0,    # ignore within 2 m (ego car parts)
                 'position_noise_std_m':   0.4,    # Gaussian noise std — simulates sensor uncertainty
                 'velocity_noise_std_mps': 0.2,
+                'noise_seed':             ParameterValue(LaunchConfiguration('noise_seed'), value_type=int),
                 'detection_rate_hz':      10.0,
 
                 # Lane detection: geometry of semantic_segmentation_front

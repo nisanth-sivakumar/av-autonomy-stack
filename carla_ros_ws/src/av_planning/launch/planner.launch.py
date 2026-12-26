@@ -16,6 +16,8 @@ def generate_launch_description():
                               description='Goal x (ROS map frame); nan = no goal'),
         DeclareLaunchArgument('goal_y', default_value='nan',
                               description='Goal y (ROS map frame); nan = no goal'),
+        DeclareLaunchArgument('mppi_seed', default_value='-1',
+                              description='MPPI sampling seed; -1 = unseeded (offline sim sets one)'),
     ]
 
     planner_node = Node(
@@ -67,6 +69,7 @@ def generate_launch_description():
             'mppi_w_deviation':     0.2,
             'mppi_w_obstacle':      10.0,
             'mppi_min_clearance':   1.95,
+            'mppi_seed':            ParameterValue(LaunchConfiguration('mppi_seed'), value_type=int),
 
             # Lattice
             'lattice_num_offsets':  7,

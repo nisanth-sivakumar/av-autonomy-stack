@@ -42,7 +42,7 @@ not yet re-measured in CARLA).
 | CARLA, mean tracking error | 0.068–0.073 m | **0.041–0.045 m** |
 | CARLA, max tracking error (in the junction turns) | 0.36–0.40 m | **0.26–0.30 m** |
 | CARLA, steering-command rate RMS (road_graph, lattice) | 0.11 /s | **0.04 /s** |
-| Offline scenarios passed | 26/30 | **30/30** |
+| Offline scenarios passed, CARLA geometry (5 seeds) | 25–28/30 | **30/30** in all 5 |
 | Offline max / mean CTE vs plan | 0.60 / 0.127 m | **0.30 / 0.030 m** |
 | Randomized sweep (300 runs) | 294/300, 0 collisions | 294/300, 0 collisions |
 | Compute p99 (50 ms control period) | 0.09 ms | 0.38 ms |
@@ -56,7 +56,10 @@ other cars and no lane changes. Tracking error is measured against the plan whil
 from 3 s after the start to the controller's last command (`analyze_run.py`: `Mean |CTE|
 tracking`, `Max |CTE| tracking`). The steering rate is in steering-command units (1.0 = 70° at
 the wheel) per simulated second. Offline rows: the same plans, in the sim with CARLA's vehicle
-geometry, which is also the MPC's own vehicle model.
+geometry, which is also the MPC's own vehicle model. Pass counts are over five runs with
+`--noise-seed 1` to `5`. The seed fixes the perception noise and MPPI's sampling, but runs
+still don't repeat exactly: the sim and the nodes aren't in lockstep, so ROS timing varies.
+Treat them as five samples, not reproducible results.
 
 ## Architecture
 
@@ -132,6 +135,7 @@ python3 scripts/analyze_run.py bags/<run_dir>     # CTE, collisions, lane invasi
 ```bash
 ./scripts/check.sh                                       # the gate run before every commit
 python3 scripts/offline_sim/run_scenarios.py --rate 4    # the 30 closed-loop scenarios alone
+python3 scripts/offline_sim/run_scenarios.py --rate 4 --noise-seed 1   # seeded noise (not fully repeatable)
 python3 scripts/offline_sim/run_scenarios.py --sweep 100 --seed 2026 --rate 4 --jobs 3 --workdir /tmp/sw
 ```
 

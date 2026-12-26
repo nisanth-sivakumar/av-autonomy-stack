@@ -168,6 +168,7 @@ class RoadGraphPlanner(Node):
         self.declare_parameter("mppi_w_deviation",     0.2)
         self.declare_parameter("mppi_w_obstacle",      10.0)
         self.declare_parameter("mppi_min_clearance",   1.95)  # ego centreline → obstacle box edge
+        self.declare_parameter("mppi_seed",            -1)    # sampling seed; -1 = unseeded
 
         # Lattice
         self.declare_parameter("lattice_num_offsets",  7)
@@ -251,6 +252,7 @@ class RoadGraphPlanner(Node):
             w_deviation        = p("mppi_w_deviation"),
             w_obstacle         = p("mppi_w_obstacle"),
             min_clearance_m    = p("mppi_min_clearance"),
+            seed               = None if p("mppi_seed") < 0 else p("mppi_seed"),
             ego_half_length    = p("ego_half_length"),
             pass_clearance_m   = p("obstacle_pass_clearance"),
             obstacle_long_margin_m = p("obstacle_long_margin"),
