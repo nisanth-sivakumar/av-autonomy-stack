@@ -205,6 +205,9 @@ EXTRA_TOPICS=()
 if [ "${RECORD_VIEW:-0}" = 1 ]; then
     EXTRA_TOPICS+=(/carla/ego_vehicle/rgb_view/image)
 fi
+# stdin from /dev/null: under `set -m` from an interactive terminal the recorder
+# is a background job, touches the tty, gets SIGTTIN/SIGTTOU and stops (state T)
+# for the whole run; it never writes and dies at the SIGKILL escalation.
 with_sigint ros2 bag record \
     --output "$BAG_PATH" \
     "${EXTRA_TOPICS[@]}" \
@@ -218,7 +221,7 @@ with_sigint ros2 bag record \
     /perception/objects \
     /planning/behavior \
     /control/compute_time_ms \
-    /perception/lane_offset &
+    /perception/lane_offset </dev/null &
 BAG_PID=$!
 
 # ---- Spawn ego from config/objects.json ----------------------------------
