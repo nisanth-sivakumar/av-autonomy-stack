@@ -30,10 +30,12 @@ criteria.
 | Lead car at 1 m/s, then parks | follows, stops ~4 m behind | same | same |
 | Goal ~370 m away by A* | 1.30 m short | 1.28 m short | 1.27 m short |
 
-Overtaking (2026-11-08): lattice and MPPI pass a slow lead by changing lanes, stay behind when
-the other lane is occupied, abort when a car closes in from behind, and never change into an
-oncoming lane (8/8 runs, 0 collisions). The goal stop now ends within 0.1 m offline (4.0.5;
-not yet re-measured in CARLA).
+Overtaking (2026-11-08, Pure Pursuit): lattice and MPPI pass a slow lead by changing lanes, stay
+behind when the other lane is occupied, abort when a car closes in from behind, and never change
+into an oncoming lane (8/8 runs, 0 collisions). With the MPC (2026-11-09), the car made 8 lane
+changes in CARLA, past slow and parked cars, with 0 collisions while driving. **The MPC has
+never aborted a lane change in CARLA**; its abort has only been tested offline (see below). The
+goal stop now ends within 0.1 m offline (4.0.5; not yet re-measured in CARLA).
 
 **MPC vs Pure Pursuit:**
 
@@ -68,10 +70,10 @@ in 5 of 6 runs, and in 2 of them (both seed 1) touched the passing car (side cle
 −0.02 m). The cause is overshoot after the abort. Aborts start with the car 0.7–1.0 m across,
 but it keeps moving out for about 1.5 s. In reruns with event logging, the MPC with lattice on
 this geometry peaked at 1.69–1.95 m (5 of 6 runs beyond 1.73 m, where it overlaps a car in the
-next lane) around when the passing car came alongside, and collided in 2 more runs (both seed 1). Pure Pursuit on the same geometry peaked at
-1.17–1.31 m, and the MPC on its own geometry at 0.91–1.42 m. The other failures are `partial`
-(stopped beside the parked car instead of passing it) and, for Pure Pursuit on CARLA geometry,
-`tight` (max CTE 0.60–0.62 m, limit 0.6 m).
+next lane) around when the passing car came alongside, and collided in 2 more runs (both seed
+1). Pure Pursuit on the same geometry peaked at 1.17–1.31 m, and the MPC on its own geometry at
+0.91–1.42 m. The other failures are `partial` (stopped beside the parked car instead of passing
+it) and, for Pure Pursuit on CARLA geometry, `tight` (max CTE 0.60–0.62 m, limit 0.6 m).
 
 ## Architecture
 
@@ -187,3 +189,10 @@ change).
 - **Simulated time everywhere.** CARLA in synchronous mode runs about 2× real time; wall-clock
   timers made the planner and perception run at half rate.
 
+## Known limitations
+
+- **An abort late in a lane change has no lateral margin.** The behavior layer may abort until
+  `abort_progress_max` = 0.5 of the way across, when the plan is already 1.75 m out. A car
+  alongside in the target lane overlaps the ego from 1.73 m in the offline sim (about 1.34 m for
+  two Model 3-sized cars in CARLA), before any overshoot after the abort. In every run so far,
+  aborts started at 0.19–0.32 of the way across (offline); only Pure Pursuit has aborted in CARLA.
