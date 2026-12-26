@@ -305,3 +305,30 @@ def test_oncoming_car_on_a_curve_is_predicted_along_its_lane():
     cut_in = (10.0, 3.0, -0.5, 2.2, 0.9, 1.0, -1.0)
     plan_straight = [(float(x), 0.0) for x in range(1, 40)]
     assert obstacle_along_path(0, 0, 0, plan_straight, [cut_in], **kw) is not None
+
+
+def test_reference_point_is_behind_along_the_heading():
+    from av_control.pure_pursuit import reference_point
+    assert reference_point(10.0, 5.0, 0.0, 0.0) == (10.0, 5.0)
+    x, y = reference_point(10.0, 5.0, math.pi / 2, 1.5)
+    assert abs(x - 10.0) < 1e-12 and abs(y - 3.5) < 1e-12
+
+
+def test_rear_axle_pure_pursuit_is_exact_on_a_circle():
+    # On a circle of radius R the rear axle of a kinematic bicycle sits on
+    # the arc and needs atan(L / R); steering from the rear axle with the
+    # right wheelbase gives exactly that, while the centre reference
+    # (2.875 m, odometry 1.5 m ahead of the axle) does not.
+    from av_control.pure_pursuit import pure_pursuit_steer, reference_point
+    R, L, off = 14.0, 3.005, 1.5
+    # rear axle on the circle centred at (0, R), heading +x at the origin
+    yaw = 0.0
+    cx, cy = off, 0.0                                   # odometry point
+    rx, ry = reference_point(cx, cy, yaw, off)          # = (0, 0)
+    a = 6.0 / R                                         # target 6 m of arc ahead
+    target = (R * math.sin(a), R - R * math.cos(a))
+    exact = -math.atan(L / R) / math.radians(70.0)
+    rear = pure_pursuit_steer(rx, ry, yaw, target, wheelbase=L, gain=1.0, max_steer=1.0)
+    centre = pure_pursuit_steer(cx, cy, yaw, target, wheelbase=2.875, gain=1.0, max_steer=1.0)
+    assert abs(rear - exact) < 1e-9
+    assert abs(centre - exact) > 0.01

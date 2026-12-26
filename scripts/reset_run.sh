@@ -12,6 +12,8 @@
 #   EGO_SPAWN="x,y,z,roll,pitch,yaw" ./scripts/reset_run.sh lattice
 #                                           # spawn elsewhere (ROS frame, as in objects.json)
 #   CONTROLLER=mpc ./scripts/reset_run.sh mppi
+#   PP_MODEL=rear_axle ./scripts/reset_run.sh mppi
+#                                           # Pure Pursuit about the rear axle (3.005 m)
 #                                           # LTV MPC (av_control_cpp) instead of Pure Pursuit
 #   RECORD_VIEW=1 ./scripts/reset_run.sh mppi
 #                                           # also record the chase camera (scripts/make_demo_gif.py)
@@ -39,6 +41,11 @@ CONTROLLER="${CONTROLLER:-pure_pursuit}"
 case "$CONTROLLER" in
     pure_pursuit|mpc) ;;
     *) echo "CONTROLLER must be pure_pursuit or mpc (got '$CONTROLLER')"; exit 1 ;;
+esac
+PP_MODEL="${PP_MODEL:-legacy}"
+case "$PP_MODEL" in
+    legacy|rear_axle) ;;
+    *) echo "PP_MODEL must be legacy or rear_axle (got '$PP_MODEL')"; exit 1 ;;
 esac
 GOAL_ARGS=()
 if [ $# -ge 3 ]; then
@@ -187,6 +194,7 @@ fi
 
 mkdir -p bags
 CTRL_TAG=""; [ "$CONTROLLER" = mpc ] && CTRL_TAG="_mpc"
+[ "$CONTROLLER" = pure_pursuit ] && [ "$PP_MODEL" = rear_axle ] && CTRL_TAG="_pprear"
 RUN_ID="run_${PLANNER_TYPE}${CTRL_TAG}_$(date +%Y%m%d_%H%M%S)"
 BAG_PATH="bags/$RUN_ID"
 
@@ -255,8 +263,8 @@ echo "    /planning/trajectory OK"
 
 # ---- Controller ----------------------------------------------------------
 
-echo "==> Launching controller ($CONTROLLER)..."
-with_sigint ros2 launch av_control controller.launch.py controller:="$CONTROLLER" &
+echo "==> Launching controller ($CONTROLLER, pp_model $PP_MODEL)..."
+with_sigint ros2 launch av_control controller.launch.py controller:="$CONTROLLER" pp_model:="$PP_MODEL" &
 CTRL_PID=$!
 
 # ---- Summary -------------------------------------------------------------

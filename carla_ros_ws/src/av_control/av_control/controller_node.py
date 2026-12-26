@@ -77,6 +77,7 @@ from std_msgs.msg import Float32
 from av_control.pure_pursuit import (
     quaternion_to_yaw,
     prune_passed,
+    reference_point,
     find_lookahead,
     pure_pursuit_steer,
     adaptive_lookahead,
@@ -104,6 +105,9 @@ class PurePursuitController(Node):
         self.declare_parameter("steering_gain",       1.0)
         self.declare_parameter("max_steer",           0.6)
         self.declare_parameter("wheelbase",           2.875)   # Tesla Model 3
+        # Steering reference behind the odometry point: 0 = vehicle centre
+        # (original), 1.5 = the Model 3's rear axle (launch pp_model:=rear_axle)
+        self.declare_parameter("reference_offset_m",  0.0)
         self.declare_parameter("ego_half_length",     2.35)    # Tesla Model 3: 4.7 m
         self.declare_parameter("debug_interval",      10)
 
@@ -262,14 +266,17 @@ class PurePursuitController(Node):
         # ── Lateral: Pure Pursuit with adaptive lookahead ─────────────────
         t_compute = time.perf_counter()
         prune_passed(self._waypoints, px, py, yaw)
+        # Steering geometry from the reference point (centre or rear axle);
+        # pruning and the longitudinal logic stay at the reported centre
+        rx, ry = reference_point(px, py, yaw, self._p("reference_offset_m"))
         lookahead = adaptive_lookahead(
-            speed, px, py, self._waypoints,
+            speed, rx, ry, self._waypoints,
             time_s=self._p("lookahead_time_s"),
             min_m=self._p("lookahead_min_m"),
             max_m=self._p("lookahead_max_m"),
             curvature_gain=self._p("lookahead_curvature_gain"),
         )
-        target = find_lookahead(self._waypoints, px, py, lookahead)
+        target = find_lookahead(self._waypoints, rx, ry, lookahead)
         if target is None:
             # No path ahead (goal reached / road end / planner gap): hold still
             if debug:
@@ -277,7 +284,7 @@ class PurePursuitController(Node):
             self._publish(0.0, 0.0, 0.3 if speed > 0.5 else 1.0)
             return
         steer = pure_pursuit_steer(
-            px, py, yaw, target,
+            rx, ry, yaw, target,
             wheelbase=self._p("wheelbase"),
             gain=self._p("steering_gain"),
             max_steer=self._p("max_steer"),

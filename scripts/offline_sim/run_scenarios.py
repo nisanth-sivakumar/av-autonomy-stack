@@ -176,7 +176,7 @@ def _goal_args(goal_s, scenario):
 
 
 def run_one(planner, scenario, workdir, verbose, spec=None, rate=1.0, domain=None,
-            controller="pure_pursuit", noise_seed=None):
+            controller="pure_pursuit", noise_seed=None, pp_model="legacy"):
     spec = spec or SCENARIOS[scenario]
     duration, check, goal_s = spec["duration"], spec["check"], spec.get("goal_s")
     start = spec.get("start", {})
@@ -206,7 +206,8 @@ def run_one(planner, scenario, workdir, verbose, spec=None, rate=1.0, domain=Non
         ["ros2", "launch", "av_planning", "planner.launch.py", f"planner_type:={planner}"]
         + (_goal_args(goal_s, spec["scenario"]) if goal_s is not None else [])
         + ([f"mppi_seed:={noise_seed}"] if seeded else []),
-        ["ros2", "launch", "av_control", "controller.launch.py", f"controller:={controller}"],
+        ["ros2", "launch", "av_control", "controller.launch.py", f"controller:={controller}",
+         f"pp_model:={pp_model}"],
     ]
     procs = [subprocess.Popen(c, env=env, stdout=log, stderr=subprocess.STDOUT,
                               start_new_session=True) for c in cmds]
@@ -254,6 +255,8 @@ def main():
     ap.add_argument("--sweep", type=int, default=0, metavar="N",
                     help="run N randomized variants (sweep.py) instead of the named scenarios")
     ap.add_argument("--seed", type=int, default=0, help="sweep seed")
+    ap.add_argument("--pp-model", default="legacy", choices=["legacy", "rear_axle"],
+                    help="Pure Pursuit's model: legacy (centre, 2.875 m) | rear_axle (3.005 m)")
     ap.add_argument("--noise-seed", type=int, default=None, metavar="N",
                     help="seed the perception noise and MPPI's sampling (default: unseeded)")
     ap.add_argument("--replay", type=Path, default=None,
@@ -278,7 +281,8 @@ def main():
             t0 = time.time()
             print(f"▶ {planner:<10} {scenario:<8} …", end="", flush=True)
             result, failed = run_one(planner, scenario, workdir, args.verbose, rate=args.rate,
-                                     controller=args.controller, noise_seed=args.noise_seed)
+                                     controller=args.controller, noise_seed=args.noise_seed,
+                                     pp_model=args.pp_model)
             status = "PASS" if not failed else "FAIL: " + "; ".join(failed)
             failures += bool(failed)
             print(f" {status}  ({time.time() - t0:.0f} s)")
@@ -325,7 +329,8 @@ def run_sweep(args, workdir) -> int:
             t0 = time.time()
             result, failed = run_one(planner, sweep.name(params), workdir, args.verbose,
                                      spec=sweep.build(params), rate=args.rate, domain=domain,
-                                     controller=args.controller, noise_seed=args.noise_seed)
+                                     controller=args.controller, noise_seed=args.noise_seed,
+                                     pp_model=args.pp_model)
             return planner, params, result, failed, time.time() - t0
         finally:
             free_domains.append(domain)

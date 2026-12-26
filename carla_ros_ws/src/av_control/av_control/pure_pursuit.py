@@ -17,6 +17,17 @@ def quaternion_to_yaw(q) -> float:
     return math.atan2(siny_cosp, cosy_cosp)
 
 
+def reference_point(px: float, py: float, yaw: float, offset_back: float) -> Point:
+    """
+    Return the point `offset_back` m behind (px, py) along the heading.
+
+    Pure Pursuit's geometry holds at the rear axle (the bicycle model turns
+    about it).  CARLA reports the vehicle centre, 1.5 m ahead of the Model
+    3's rear axle; offset_back = 0 keeps the original centre reference.
+    """
+    return px - offset_back * math.cos(yaw), py - offset_back * math.sin(yaw)
+
+
 def prune_passed(waypoints: list[Point], px: float, py: float, yaw: float) -> None:
     """Drop (in place) leading waypoints that are behind the vehicle."""
     hx, hy = math.cos(yaw), math.sin(yaw)

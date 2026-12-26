@@ -2,11 +2,13 @@
 #
 #   ros2 launch av_control controller.launch.py                    # Pure Pursuit (Python)
 #   ros2 launch av_control controller.launch.py controller:=mpc    # LTV MPC (av_control_cpp)
+#   ros2 launch av_control controller.launch.py pp_model:=rear_axle
+#                                         # Pure Pursuit about the rear axle, 3.005 m
 #
 # Both controllers share the longitudinal safety parameters below (the MPC
 # node ports the same logic to C++); each adds its own lateral parameters.
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import LaunchConfigurationEquals
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -53,6 +55,15 @@ PURE_PURSUIT = {
     'lookahead_curvature_gain': 0.25,   # CARLA junction turns R≈14 m → L≈3.4 m
 }
 
+# Pure Pursuit's vehicle model (pp_model).  legacy: the original, steering
+# from the reported vehicle centre with 2.875 m (what it was tuned and
+# validated with).  rear_axle: CARLA's Model 3 geometry, the same as the MPC's
+# (3.005 m, rear axle 1.5 m behind the odometry point).  Lookahead unchanged.
+PP_MODELS = {
+    'legacy':    {'wheelbase': 2.875, 'reference_offset_m': 0.0},
+    'rear_axle': {'wheelbase': 3.005, 'reference_offset_m': 1.5},
+}
+
 MPC = {
     'wheelbase':            3.005,  # CARLA Model 3 (rear-axle bicycle model)
     'rear_axle_offset_m':   1.5,    # odometry (vehicle centre) → rear axle
@@ -67,6 +78,21 @@ MPC = {
 }
 
 
+def _pure_pursuit(context):
+    model = LaunchConfiguration('pp_model').perform(context)
+    if model not in PP_MODELS:
+        raise ValueError(f"pp_model must be one of {sorted(PP_MODELS)} (got '{model}')")
+    sim_time = {'use_sim_time': LaunchConfiguration('use_sim_time')}
+    return [Node(
+        package='av_control',
+        executable='controller_node',
+        name='pure_pursuit_controller',
+        parameters=[{**SHARED, **PURE_PURSUIT, **PP_MODELS[model], **sim_time}],
+        output='screen',
+        condition=LaunchConfigurationEquals('controller', 'pure_pursuit'),
+    )]
+
+
 def generate_launch_description():
     sim_time = {'use_sim_time': LaunchConfiguration('use_sim_time')}
     return LaunchDescription([
@@ -74,14 +100,10 @@ def generate_launch_description():
                               description='Follow /clock (CARLA bridge / offline sim)'),
         DeclareLaunchArgument('controller', default_value='pure_pursuit',
                               description='pure_pursuit (Python) | mpc (C++, av_control_cpp)'),
-        Node(
-            package='av_control',
-            executable='controller_node',
-            name='pure_pursuit_controller',
-            parameters=[{**SHARED, **PURE_PURSUIT, **sim_time}],
-            output='screen',
-            condition=LaunchConfigurationEquals('controller', 'pure_pursuit'),
-        ),
+        DeclareLaunchArgument('pp_model', default_value='legacy',
+                              description='Pure Pursuit model: legacy (centre, 2.875 m) | '
+                                          'rear_axle (1.5 m back, 3.005 m)'),
+        OpaqueFunction(function=_pure_pursuit),
         Node(
             package='av_control_cpp',
             executable='mpc_controller_node',
