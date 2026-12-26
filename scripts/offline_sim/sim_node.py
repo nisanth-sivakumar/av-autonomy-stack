@@ -103,6 +103,11 @@ class SimNode(Node):
         self.behavior_states: list[str] = []      # state sequence (changes only)
         self.lane_changes = 0
         self.aborts = 0
+        # [t, state, s, lateral, v] at every behavior state change, and both
+        # cars' positions when the side clearance was smallest
+        self.behavior_events: list[list] = []
+        self.min_side_at = None
+        self.cur_s = self.cur_lat = 0.0
         self.min_gap_lead = float("inf")      # bumper gap to obstacles ahead in the lane
 
         self.f = CAM_W / (2.0 * math.tan(math.radians(CAM_FOV) / 2.0))
@@ -165,6 +170,8 @@ class SimNode(Node):
             if state == "ABORT":
                 self.aborts += 1
             self.behavior_states.append(state)
+            self.behavior_events.append([round(self.t, 2), state, round(self.cur_s, 2),
+                                         round(self.cur_lat, 2), round(self.v, 2)])
 
     def _plan_distance(self):
         """Distance from the vehicle centre to the latest plan, or None if the
@@ -241,6 +248,7 @@ class SimNode(Node):
             os.replace(tmp, self.clock_path)
 
         s, lateral = road.project(self.x, self.y)
+        self.cur_s, self.cur_lat = s, lateral
         # perception measures the offset from the lane the car is in
         nearest = min(road.LANES.values(), key=lambda l: abs(l - lateral))
         self.last_lateral = lateral - nearest
@@ -278,8 +286,14 @@ class SimNode(Node):
                     self.min_gap_lead = min(
                         self.min_gap_lead, ds - EGO_HALF_LENGTH - spec["half_length"])
                 if abs(ds) < EGO_HALF_LENGTH + spec["half_length"]:
-                    self.min_side_clearance = min(
-                        self.min_side_clearance, abs(dl) - EGO_HALF_WIDTH - spec["half_width"])
+                    side = abs(dl) - EGO_HALF_WIDTH - spec["half_width"]
+                    if side < self.min_side_clearance:
+                        self.min_side_at = {"t": round(self.t, 2), "ego_s": round(s, 2),
+                                            "ego_lateral": round(lateral, 2), "v": round(self.v, 2),
+                                            "other_s": round(st["s"], 2),
+                                            "other_lateral": round(st["lateral"], 2),
+                                            "other_half_width": spec["half_width"]}
+                    self.min_side_clearance = min(self.min_side_clearance, side)
             if hit and not self.in_collision:
                 self.collisions += 1
             self.in_collision = hit
@@ -382,6 +396,8 @@ class SimNode(Node):
             "lane_changes": self.lane_changes,
             "aborts": self.aborts,
             "behavior_states": self.behavior_states[-12:],
+            "behavior_events": self.behavior_events,
+            "min_side_clearance_at": self.min_side_at,
             "lane_offset_mean_abs_err_m": None if lane is None else round(float(lane.mean()), 3),
             "lane_offset_p90_abs_err_m": None if lane is None else round(float(np.percentile(lane, 90)), 3),
         }
