@@ -43,6 +43,7 @@ not yet re-measured in CARLA).
 | CARLA, max tracking error (in the junction turns) | 0.36–0.40 m | **0.26–0.30 m** |
 | CARLA, steering-command rate RMS (road_graph, lattice) | 0.11 /s | **0.04 /s** |
 | Offline scenarios passed, CARLA geometry (5 seeds) | 25–28/30 | **30/30** in all 5 |
+| Offline scenarios passed, legacy geometry (5 seeds + 1 repeat) | **30/30** in all 5 | 27–29/30, 2 collisions |
 | Offline max / mean CTE vs plan | 0.60 / 0.127 m | **0.30 / 0.030 m** |
 | Randomized sweep (300 runs) | 294/300, 0 collisions | 294/300, 0 collisions |
 | Compute p99 (50 ms control period) | 0.09 ms | 0.38 ms |
@@ -60,6 +61,17 @@ geometry, which is also the MPC's own vehicle model. Pass counts are over five r
 `--noise-seed 1` to `5`. The seed fixes the perception noise and MPPI's sampling, but runs
 still don't repeat exactly: the sim and the nodes aren't in lockstep, so ROS timing varies.
 Treat them as five samples, not reproducible results.
+
+Each controller does best on the sim geometry its own model assumes. On Pure Pursuit's
+(`legacy`: 2.875 m, steering about the reported point), the MPC failed lattice `overtake_abort`
+in 5 of 6 runs, and in 2 of them (both seed 1) touched the passing car (side clearance −0.05 and
+−0.02 m). The cause is overshoot after the abort. Aborts start with the car 0.7–1.0 m across,
+but it keeps moving out for about 1.5 s. In reruns with event logging, the MPC with lattice on
+this geometry peaked at 1.69–1.95 m (5 of 6 runs beyond 1.73 m, where it overlaps a car in the
+next lane) around when the passing car came alongside, and collided in 2 more runs (both seed 1). Pure Pursuit on the same geometry peaked at
+1.17–1.31 m, and the MPC on its own geometry at 0.91–1.42 m. The other failures are `partial`
+(stopped beside the parked car instead of passing it) and, for Pure Pursuit on CARLA geometry,
+`tight` (max CTE 0.60–0.62 m, limit 0.6 m).
 
 ## Architecture
 
