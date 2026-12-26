@@ -324,7 +324,7 @@ def analyze(bag_path: Path, output_dir: Path, show: bool):
     # point's offset from the lane (0.6 m at the default spawn), not tracking,
     # and stop at the controller's last command (the car rolls on after it
     # stops until the stop script's brake, or, in older bags, the ego is gone)
-    track_cte = None
+    track_cte = track_mean = None
     if len(moving):
         t_go = float(moving["t_sim"].iloc[0])
         # last command that isn't a full brake (reset_run.sh brakes at the end)
@@ -333,6 +333,7 @@ def analyze(bag_path: Path, output_dir: Path, show: bool):
         win = moving[(moving["t_sim"] > t_go + 3.0) & (moving["t"] <= t_end)]
         tc = np.abs(win["cte"].dropna())
         track_cte = float(tc.max()) if len(tc) else None
+        track_mean = float(tc.mean()) if len(tc) else None
 
     def fmt(v, spec=".3f", unit=""):
         return "n/a" if v is None or (isinstance(v, float) and math.isnan(v)) else f"{v:{spec}}{unit}"
@@ -347,6 +348,7 @@ def analyze(bag_path: Path, output_dir: Path, show: bool):
         "Max speed (m/s)":               fmt(float(odom["speed"].max()), ".2f"),
         "Mean |CTE| vs plan (m)":        fmt(float(abs_cte.mean()) if len(abs_cte) else None),
         "Max |CTE| vs plan (m)":         fmt(float(abs_cte.max()) if len(abs_cte) else None),
+        "Mean |CTE| tracking (m)":       fmt(track_mean),  # same window as the max
         "Max |CTE| tracking (m)":        fmt(track_cte),   # moving, after the start
         # steer command units (normalized by 70 deg) per simulated second
         "Steering rate RMS (1/s, sim)":  fmt(compute_jerk(ctl["steer"].values, ctl["t"].values)

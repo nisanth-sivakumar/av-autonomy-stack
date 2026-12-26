@@ -54,8 +54,11 @@ HOLD_CAP_S = 20.0        # s of /clock the car is held at most waiting for the s
 #                     2.875 m: exactly Pure Pursuit's own model.
 #   carla           : CARLA's Model 3: wheelbase 3.005 m, integrated at the
 #                     rear axle, odometry at the vehicle centre 1.5 m ahead
-#                     (as CARLA reports it).  Neither controller's own model,
-#                     so the fair basis for comparing them.
+#                     (as CARLA reports it).  This is also exactly the MPC's
+#                     own model (av_control_cpp: wheelbase 3.005 m, rear axle
+#                     1.5 m behind the odometry point), so it favours the MPC
+#                     as legacy favours Pure Pursuit.  Neither is a neutral
+#                     basis for comparing the two; CARLA itself is.
 VEHICLE = os.environ.get("OFFLINE_SIM_VEHICLE", "legacy")
 WHEELBASE, REAR_TO_CENTRE = {"legacy": (2.875, 0.0), "carla": (3.005, 1.5)}[VEHICLE]
 MAX_WHEEL_ANGLE = math.radians(70.0)
