@@ -39,7 +39,7 @@ goal stop now ends within 0.1 m offline (4.0.5; not yet re-measured in CARLA).
 
 **MPC vs Pure Pursuit:**
 
-In CARLA (9 runs, 2026-12-26, all from one commit):
+In CARLA (9 runs, 2026-12-26, code in commit 718a45a):
 
 | | Pure Pursuit, legacy (baseline) | C++ LTV MPC | Pure Pursuit, rear axle, not retuned |
 |---|---|---|---|
@@ -47,6 +47,17 @@ In CARLA (9 runs, 2026-12-26, all from one commit):
 | Max tracking error | 0.36–0.37 m | 0.25–0.36 m | 0.58–0.59 m |
 | Steering-command rate RMS | 0.106–0.111 /s | **0.035–0.087 /s** | 0.088–0.095 /s |
 | Lane invasions | 0 | 0 | 1 per run |
+
+At a 5 m/s target (6 runs, 2026-12-26, code in commit 64ad913), next to the same planners at 3 m/s:
+
+| | Pure Pursuit, legacy, 3 m/s | Pure Pursuit, legacy, 5 m/s | C++ LTV MPC, 3 m/s | C++ LTV MPC, 5 m/s |
+|---|---|---|---|---|
+| Mean tracking error | 0.070–0.073 m | 0.070–0.076 m | 0.041–0.043 m | **0.045–0.050 m** (32% lower) |
+| Max tracking error | 0.36–0.37 m | 0.35 m | 0.25–0.36 m | **0.31–0.33 m** |
+| Steering-command rate RMS | 0.106–0.111 /s | 0.178–0.181 /s | 0.035–0.087 /s | **0.053–0.134 /s** |
+| Lane invasions | 0 | 0 | 0 | 0 |
+| Speed in the turns | 2.67 m/s | 4.53 m/s | 2.67 m/s | 4.52–4.53 m/s |
+| Peak lateral acceleration | 0.67–0.68 m/s² | 1.93–1.94 m/s² | 0.72–0.79 m/s² | 2.07–2.17 m/s² |
 
 Offline:
 
@@ -71,6 +82,21 @@ Pursuit about the rear axle (`pp_model:=rear_axle`, 3.005 m, the MPC's vehicle m
 legacy lookahead tuning, not retuned on this route. It tracks worse than the legacy one: its max
 error and its one lane invasion per run are in the last right turn before the goal. Why it does
 worse in CARLA hasn't been diagnosed.
+
+**Both controllers were tuned at 3 m/s**, and nothing was retuned for the 5 m/s runs
+(`TARGET_SPEED=5.0`, which sets the controller's `target_speed` and the planner's
+`behavior_target_speed` together). Same route and goal; all six reached the goal with 0
+collisions. The MPC's mean error is lower with every planner, by 32% averaged over the three
+(27.8% with road_graph, 27.8% with lattice, 40.4% with MPPI), down from 40% at 3 m/s: its own
+mean error rose from 0.041–0.043 to 0.045–0.050 m, while Pure Pursuit's stayed at 0.070–0.076 m.
+Its max error is lower with every planner at 5 m/s (0.31–0.33 vs 0.35 m), MPPI included. The
+steering rate rose for both; the MPC's highest, 0.134 /s, is with MPPI. Neither controller slows
+for turns: the speed in the turns is the cruise speed, which settles about 10% under the target
+(2.67 m/s at 3, 4.53 m/s at 5). Turns are where the curvature from the yaw rate exceeds 1/25 m⁻¹;
+lateral acceleration is speed × yaw rate, both smoothed over 0.5 s of simulated time. Both
+measures skip the first 3 s of motion and the last 20 m before the car stops (here, the goal)
+(`analyze_run.py`: `Speed in turns`, `Peak lateral accel`).
+
 Tracking error is measured against the plan while moving, from 3 s after the start to the
 controller's last command (`analyze_run.py`: `Mean |CTE| tracking`, `Max |CTE| tracking`). The
 steering rate is in steering-command units (1.0 = 70° at the wheel) per simulated second.
@@ -156,6 +182,7 @@ ros2 launch carla_ros_bridge carla_ros_bridge.launch.py host:=172.25.80.1 port:=
 ./scripts/reset_run.sh mppi                       # road_graph | lattice | mppi; Ctrl+C to stop
 ./scripts/reset_run.sh mppi 30 -28.2              # ...and drive to a goal (x, y, ROS map frame)
 CONTROLLER=mpc ./scripts/reset_run.sh lattice     # the C++ MPC instead of Pure Pursuit
+TARGET_SPEED=5.0 ./scripts/reset_run.sh lattice   # cruise speed for planner and controller (tuned at 3.0)
 python3 scripts/spawn_scenario.py partial --keep  # parked-car scenarios (spawn before the run)
 python3 scripts/analyze_run.py bags/<run_dir>     # CTE, collisions, lane invasions, plots
 ```
