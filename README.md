@@ -6,9 +6,9 @@
 A perception → planning → control stack that drives a Tesla Model 3 in CARLA 0.9.15 through
 ROS 2 Humble: three interchangeable planners (road graph, lattice, road-constrained MPPI), a
 behavior layer that follows and overtakes by changing lanes, and two controllers (Python Pure
-Pursuit and a C++ LTV MPC on OSQP). Every change is gated by unit tests and 30 closed-loop
-scenarios that run the real nodes without CARLA, and validated in CARLA against written pass
-criteria.
+Pursuit and a C++ LTV MPC on OSQP). Unit tests run on every push, and 30 closed-loop
+scenarios that run the real nodes without CARLA run nightly. The stack is validated in CARLA
+against written pass criteria.
 
 ![Demo: MPPI passes a partially blocking car, then follows a lead car](media/demo.gif)
 
@@ -19,7 +19,7 @@ criteria.
 | | Before (May 2026 bags) | Now |
 |---|---|---|
 | MPPI collisions | 7 of 7 runs | **0** while driving, in every validation run since 2026-11-05 |
-| Junction corner-cutting, max | 0.77 m | **0.36–0.40 m** (Pure Pursuit), **0.26–0.30 m** (MPC) |
+| Junction corner-cutting, max | 0.77 m | **0.36–0.40 m** (Pure Pursuit), **0.25–0.36 m** (MPC) |
 | Lane-offset estimate, mean \|error\| | 0.68 m | **0.22 m** |
 
 | CARLA run (2026-11-07, Pure Pursuit) | road_graph | lattice | mppi |
@@ -163,7 +163,7 @@ python3 scripts/analyze_run.py bags/<run_dir>     # CTE, collisions, lane invasi
 ## Testing without CARLA
 
 ```bash
-./scripts/check.sh                                       # the gate run before every commit
+./scripts/check.sh                                       # the full check (also runs nightly in CI)
 python3 scripts/offline_sim/run_scenarios.py --rate 4    # the 30 closed-loop scenarios alone
 python3 scripts/offline_sim/run_scenarios.py --rate 4 --noise-seed 1   # seeded noise (not fully repeatable)
 python3 scripts/offline_sim/run_scenarios.py --sweep 100 --seed 2026 --rate 4 --jobs 3 --workdir /tmp/sw
