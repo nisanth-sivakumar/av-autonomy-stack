@@ -18,6 +18,9 @@ def generate_launch_description():
                               description='Goal y (ROS map frame); nan = no goal'),
         DeclareLaunchArgument('mppi_seed', default_value='-1',
                               description='MPPI sampling seed; -1 = unseeded (offline sim sets one)'),
+        DeclareLaunchArgument('target_speed', default_value='3.0',
+                              description='Cruise speed (m/s) for the behavior layer; must '
+                                          'match the controller\'s target_speed'),
     ]
 
     planner_node = Node(
@@ -86,7 +89,9 @@ def generate_launch_description():
             # Behavior layer (lattice / mppi): overtake slow or parked leads by
             # changing into a same-direction lane (never an oncoming one)
             'enable_lane_changes':    True,
-            'behavior_target_speed':  3.0,    # = controller target_speed
+            # = controller target_speed (both from target_speed:=, reset_run.sh TARGET_SPEED)
+            'behavior_target_speed':  ParameterValue(LaunchConfiguration('target_speed'),
+                                                     value_type=float),
             'behavior_slow_ratio':    0.8,
             'behavior_slow_time_s':   2.0,
             'behavior_prepare_time_s': 0.5,

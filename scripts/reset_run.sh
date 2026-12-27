@@ -15,6 +15,10 @@
 #   PP_MODEL=rear_axle ./scripts/reset_run.sh mppi
 #                                           # Pure Pursuit about the rear axle (3.005 m)
 #                                           # LTV MPC (av_control_cpp) instead of Pure Pursuit
+#   TARGET_SPEED=5.0 ./scripts/reset_run.sh mppi
+#                                           # cruise speed (m/s), passed to both the planner
+#                                           # and the controller (default 3.0, as tuned);
+#                                           # bag run_<planner>[_mpc]_v5.0_<ts>
 #   RECORD_VIEW=1 ./scripts/reset_run.sh mppi
 #                                           # also record the chase camera (scripts/make_demo_gif.py)
 #
@@ -47,6 +51,10 @@ case "$PP_MODEL" in
     legacy|rear_axle) ;;
     *) echo "PP_MODEL must be legacy or rear_axle (got '$PP_MODEL')"; exit 1 ;;
 esac
+TARGET_SPEED="${TARGET_SPEED:-3.0}"
+if ! [[ "$TARGET_SPEED" =~ ^[0-9]+(\.[0-9]+)?$ ]] || [[ "$TARGET_SPEED" =~ ^0+(\.0+)?$ ]]; then
+    echo "TARGET_SPEED must be a positive number in m/s (got '$TARGET_SPEED')"; exit 1
+fi
 GOAL_ARGS=()
 if [ $# -ge 3 ]; then
     GOAL_ARGS=("goal_x:=$2" "goal_y:=$3")
@@ -195,6 +203,8 @@ fi
 mkdir -p bags
 CTRL_TAG=""; [ "$CONTROLLER" = mpc ] && CTRL_TAG="_mpc"
 [ "$CONTROLLER" = pure_pursuit ] && [ "$PP_MODEL" = rear_axle ] && CTRL_TAG="_pprear"
+# Non-default speeds are tagged in the bag name (3, 3.0 and 3.00 are the default)
+[[ "$TARGET_SPEED" =~ ^3(\.0+)?$ ]] || CTRL_TAG="${CTRL_TAG}_v${TARGET_SPEED}"
 RUN_ID="run_${PLANNER_TYPE}${CTRL_TAG}_$(date +%Y%m%d_%H%M%S)"
 BAG_PATH="bags/$RUN_ID"
 
@@ -257,7 +267,8 @@ fi
 # ---- Planner -------------------------------------------------------------
 
 echo "==> Launching planner (type: $PLANNER_TYPE)..."
-with_sigint ros2 launch av_planning planner.launch.py planner_type:="$PLANNER_TYPE" "${GOAL_ARGS[@]}" &
+with_sigint ros2 launch av_planning planner.launch.py planner_type:="$PLANNER_TYPE" \
+    target_speed:="$TARGET_SPEED" "${GOAL_ARGS[@]}" &
 PLANNER_PID=$!
 if ! wait_for_msg /planning/trajectory nav_msgs/msg/Path 30; then
     abort "no /planning/trajectory after 30 s — check the planner output above."
@@ -266,8 +277,9 @@ echo "    /planning/trajectory OK"
 
 # ---- Controller ----------------------------------------------------------
 
-echo "==> Launching controller ($CONTROLLER, pp_model $PP_MODEL)..."
-with_sigint ros2 launch av_control controller.launch.py controller:="$CONTROLLER" pp_model:="$PP_MODEL" &
+echo "==> Launching controller ($CONTROLLER, pp_model $PP_MODEL, target speed $TARGET_SPEED m/s)..."
+with_sigint ros2 launch av_control controller.launch.py controller:="$CONTROLLER" pp_model:="$PP_MODEL" \
+    target_speed:="$TARGET_SPEED" &
 CTRL_PID=$!
 
 # ---- Summary -------------------------------------------------------------

@@ -4,6 +4,10 @@
 #   ros2 launch av_control controller.launch.py controller:=mpc    # LTV MPC (av_control_cpp)
 #   ros2 launch av_control controller.launch.py pp_model:=rear_axle
 #                                         # Pure Pursuit about the rear axle, 3.005 m
+#   ros2 launch av_control controller.launch.py target_speed:=5.0
+#                                         # cruise speed (m/s); keep it equal to the
+#                                         # planner's target_speed (reset_run.sh
+#                                         # TARGET_SPEED sets both). Tuned at 3.0.
 #
 # Both controllers share the longitudinal safety parameters below (the MPC
 # node ports the same logic to C++); each adds its own lateral parameters.
@@ -12,9 +16,10 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import LaunchConfigurationEquals
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 SHARED = {
-    'target_speed':       3.0,
+    # target_speed comes from the launch argument (default 3.0, see below)
     'debug_interval':     10,
 
     # Obstacle-aware speed (uses /perception/objects boxes + velocity).
@@ -78,6 +83,11 @@ MPC = {
 }
 
 
+def _target_speed():
+    return {'target_speed': ParameterValue(LaunchConfiguration('target_speed'),
+                                           value_type=float)}
+
+
 def _pure_pursuit(context):
     model = LaunchConfiguration('pp_model').perform(context)
     if model not in PP_MODELS:
@@ -87,7 +97,8 @@ def _pure_pursuit(context):
         package='av_control',
         executable='controller_node',
         name='pure_pursuit_controller',
-        parameters=[{**SHARED, **PURE_PURSUIT, **PP_MODELS[model], **sim_time}],
+        parameters=[{**SHARED, **PURE_PURSUIT, **PP_MODELS[model], **sim_time,
+                     **_target_speed()}],
         output='screen',
         condition=LaunchConfigurationEquals('controller', 'pure_pursuit'),
     )]
@@ -103,12 +114,15 @@ def generate_launch_description():
         DeclareLaunchArgument('pp_model', default_value='legacy',
                               description='Pure Pursuit model: legacy (centre, 2.875 m) | '
                                           'rear_axle (1.5 m back, 3.005 m)'),
+        DeclareLaunchArgument('target_speed', default_value='3.0',
+                              description='Cruise speed (m/s); the planner\'s target_speed '
+                                          'must match. Both controllers were tuned at 3.0'),
         OpaqueFunction(function=_pure_pursuit),
         Node(
             package='av_control_cpp',
             executable='mpc_controller_node',
             name='mpc_controller',
-            parameters=[{**SHARED, **MPC, **sim_time}],
+            parameters=[{**SHARED, **MPC, **sim_time, **_target_speed()}],
             output='screen',
             condition=LaunchConfigurationEquals('controller', 'mpc'),
         ),
