@@ -125,6 +125,47 @@ def compute_jerk(steer_series, timestamps):
     return float(np.sqrt(np.mean((np.diff(steer_series) / dt) ** 2)))
 
 
+def turn_metrics(odom, turn_radius_m=25.0, smooth_s=0.5, skip_start_s=3.0, skip_end_m=20.0):
+    """Speed in the turns and peak lateral acceleration, on simulated time.
+
+    Yaw (unwrapped) and speed are resampled to 20 Hz of simulated time and
+    smoothed over smooth_s; lateral acceleration = speed x yaw rate.  A turn
+    is where the curvature yaw rate / speed is tighter than turn_radius_m.
+    Skips the first skip_start_s of motion (as the tracking window) and the
+    last skip_end_m before where the car stopped (the goal stop), and the
+    smoothing's edge samples.  Returns (mean, min speed in the turns, peak
+    |lateral acceleration|); None for each when there is no data.
+    """
+    d = odom.dropna(subset=["t_sim", "yaw_deg", "speed"])
+    d = d.sort_values("t_sim").drop_duplicates("t_sim")
+    moving = d[d["speed"] > 0.5]
+    if len(moving) < 2:
+        return None, None, None
+    d = d[d["t_sim"] > moving["t_sim"].iloc[0] + skip_start_s]
+    end_x, end_y = float(odom["x"].iloc[-1]), float(odom["y"].iloc[-1])
+    d = d[np.hypot(d["x"] - end_x, d["y"] - end_y) > skip_end_m]
+    dt, k = 0.05, max(1, int(round(smooth_s / 0.05)))
+    if len(d) < 2 or d["t_sim"].iloc[-1] - d["t_sim"].iloc[0] < 3 * k * dt:
+        return None, None, None
+    t = d["t_sim"].to_numpy()
+    tt = np.arange(t[0], t[-1], dt)
+    yaw = np.interp(tt, t, np.unwrap(np.radians(d["yaw_deg"].to_numpy())))
+    v = np.interp(tt, t, d["speed"].to_numpy())
+
+    def smooth(x):
+        return np.convolve(x, np.ones(k) / k, mode="same")
+
+    w = smooth(np.gradient(yaw, tt))
+    v = smooth(v)
+    inner = np.zeros(len(tt), bool)
+    inner[k:-k] = True                       # 'same' pads the ends with zeros
+    turn = inner & (v > 0.5) & (np.abs(w) / np.maximum(v, 0.5) > 1.0 / turn_radius_m)
+    a_lat = np.abs(v * w)[inner]
+    if not turn.any():
+        return None, None, float(a_lat.max()) if len(a_lat) else None
+    return float(v[turn].mean()), float(v[turn].min()), float(a_lat.max())
+
+
 def count_events(times, gap_s=1.0):
     """Number of distinct events: messages separated by more than gap_s."""
     if not times:
@@ -335,6 +376,8 @@ def analyze(bag_path: Path, output_dir: Path, show: bool):
         track_cte = float(tc.max()) if len(tc) else None
         track_mean = float(tc.mean()) if len(tc) else None
 
+    turn_v, turn_v_min, a_lat_peak = turn_metrics(odom)
+
     def fmt(v, spec=".3f", unit=""):
         return "n/a" if v is None or (isinstance(v, float) and math.isnan(v)) else f"{v:{spec}}{unit}"
 
@@ -354,6 +397,10 @@ def analyze(bag_path: Path, output_dir: Path, show: bool):
         "Steering rate RMS (1/s, sim)":  fmt(compute_jerk(ctl["steer"].values, ctl["t"].values)
                                              / sim_per_wall, ".4f"),
         "Longitudinal jerk RMS (m/s3)":  fmt(jerk, ".2f"),
+        # turn_metrics: R < 25 m, after the first 3 s, not the last 20 m (sim time)
+        "Speed in turns mean/min (m/s)": (f"{turn_v:.2f} / {turn_v_min:.2f}"
+                                          if turn_v is not None else "n/a"),
+        "Peak lateral accel (m/s2)":     fmt(a_lat_peak, ".2f"),
         "Controller compute p50/p99 (ms)": (f"{np.percentile(comp, 50):.3f} / "
                                             f"{np.percentile(comp, 99):.3f}" if len(comp) else
                                             "n/a (no /control/compute_time_ms)"),
